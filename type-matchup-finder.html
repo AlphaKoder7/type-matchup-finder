@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Type Matchup Finder</title>
+<style>
+  :root{
+    --bg:#07070d;
+    --panel:#11121c;
+    --panel-edge:#1e2032;
+    --corona:#f2b705;
+    --corona-dim:#7a5c0a;
+    --text:#e9e7f0;
+    --muted:#8b8ca3;
+    --weak4:#ff2d55;
+    --weak2:#ff7a59;
+    --neutral:#2a2c3f;
+    --resist2:#4fd67a;
+    --resist4:#0fe6b0;
+    --immune:#3a3b4d;
+  }
+  *{box-sizing:border-box;}
+  ::-webkit-scrollbar{width:10px;height:10px;}
+  ::-webkit-scrollbar-track{background:var(--bg);}
+  ::-webkit-scrollbar-thumb{
+    background:var(--panel-edge);
+    border-radius:6px;
+    border:2px solid var(--bg);
+  }
+  ::-webkit-scrollbar-thumb:hover{background:var(--corona-dim);}
+  ::-webkit-scrollbar-corner{background:var(--bg);}
+  html,body{
+    margin:0;
+    background:
+      radial-gradient(ellipse 60% 40% at 50% -10%, rgba(242,183,5,0.08), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family: "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  .wrap{max-width:920px;margin:0 auto;padding:28px 16px 60px;}
+  header{text-align:center;margin-bottom:6px;}
+  .eyebrow{
+    font-family:"Courier New",monospace;
+    letter-spacing:.22em;
+    font-size:11px;
+    color:var(--corona);
+    text-transform:uppercase;
+    opacity:.85;
+  }
+  h1{
+    font-size:clamp(28px,6vw,42px);
+    margin:6px 0 4px;
+    font-weight:600;
+    letter-spacing:-0.01em;
+  }
+  h1 em{font-style:italic;color:var(--corona);}
+  .sub{
+    color:var(--muted);
+    font-size:14.5px;
+    max-width:520px;
+    margin:0 auto 26px;
+    line-height:1.5;
+    font-family: -apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+
+  .picker{
+    display:flex;
+    flex-wrap:wrap;
+    gap:7px;
+    justify-content:center;
+    margin-bottom:8px;
+  }
+  .chip{
+    font-family:"Courier New",monospace;
+    font-size:12px;
+    letter-spacing:.03em;
+    padding:7px 12px;
+    border-radius:20px;
+    border:1px solid var(--panel-edge);
+    background:var(--panel);
+    color:var(--text);
+    cursor:pointer;
+    opacity:.72;
+    transition:all .15s ease;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .chip.active{
+    opacity:1;
+    box-shadow:0 0 0 1px currentColor, 0 0 14px -2px currentColor;
+    font-weight:700;
+  }
+  .picker-note{
+    text-align:center;
+    color:var(--muted);
+    font-size:12px;
+    font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+    margin-bottom:26px;
+  }
+  .picker-note b{color:var(--corona);font-weight:600;}
+
+  /* --- pokemon search --- */
+  .search-wrap{
+    position:relative;
+    max-width:340px;
+    margin:0 auto 18px;
+  }
+  .search-label{
+    text-align:center;
+    font-family:"Courier New",monospace;
+    font-size:10.5px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--muted);
+    margin-bottom:8px;
+  }
+  #pokeSearch{
+    width:100%;
+    background:var(--panel);
+    border:1px solid var(--panel-edge);
+    border-radius:10px;
+    color:var(--text);
+    font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:15px;
+    padding:11px 14px;
+    outline:none;
+  }
+  #pokeSearch:focus{border-color:var(--corona);}
+  .suggestions{
+    position:absolute;
+    top:calc(100% + 6px);
+    left:0; right:0;
+    background:#0d0e18;
+    border:1px solid var(--panel-edge);
+    border-radius:10px;
+    overflow:hidden;
+    z-index:20;
+    box-shadow:0 12px 28px rgba(0,0,0,.5);
+    max-height:260px;
+    overflow-y:auto;
+    display:none;
+  }
+  .suggestions.open{display:block;}
+  .suggestion{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    padding:9px 14px;
+    cursor:pointer;
+    font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:14px;
+    border-bottom:1px solid rgba(255,255,255,.04);
+  }
+  .suggestion:last-child{border-bottom:none;}
+  .suggestion:hover, .suggestion.hi{background:rgba(242,183,5,.1);}
+  .suggestion .stypes{display:flex;gap:5px;}
+  .suggestion .stype{
+    font-family:"Courier New",monospace;
+    font-size:9px;
+    font-weight:700;
+    color:#07070d;
+    padding:2px 6px;
+    border-radius:5px;
+  }
+  .no-match{
+    padding:12px 14px;
+    color:var(--muted);
+    font-size:13px;
+    font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  .clear-btn{
+    display:block;
+    margin:0 auto 22px;
+    background:none;
+    border:1px solid var(--panel-edge);
+    color:var(--muted);
+    font-family:"Courier New",monospace;
+    font-size:11px;
+    letter-spacing:.06em;
+    padding:6px 14px;
+    border-radius:20px;
+    cursor:pointer;
+  }
+  .clear-btn:hover{color:var(--text);border-color:var(--corona);}
+  .or-divider{
+    text-align:center;
+    color:var(--muted);
+    font-family:"Courier New",monospace;
+    font-size:10.5px;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    margin:22px 0 10px;
+    opacity:.6;
+  }
+
+  /* --- primary plain-text answer --- */
+  .answer{
+    max-width:560px;
+    margin:0 auto 6px;
+  }
+  .answer-head{
+    text-align:center;
+    font-size:clamp(20px,4.4vw,26px);
+    font-weight:700;
+    margin-bottom:16px;
+    letter-spacing:-.01em;
+  }
+  .answer .card{margin-bottom:12px;}
+  .answer .card:last-child{margin-bottom:0;}
+
+  .wheel-details{
+    max-width:920px;
+    margin:32px auto 0;
+  }
+  .wheel-details summary{
+    text-align:center;
+    cursor:pointer;
+    font-family:"Courier New",monospace;
+    font-size:11.5px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--corona);
+    padding:10px;
+    list-style:none;
+  }
+  .wheel-details summary::-webkit-details-marker{display:none;}
+  .wheel-details summary:before{content:"◐ ";}
+
+  /* --- the eclipse wheel --- */
+  .stage{
+    position:relative;
+    width:min(560px,92vw);
+    aspect-ratio:1/1;
+    margin:0 auto 18px;
+  }
+  svg{width:100%;height:100%;overflow:visible;}
+  .core{
+    position:absolute;
+    top:50%;left:50%;
+    transform:translate(-50%,-50%);
+    width:29%;
+    aspect-ratio:1/1;
+    border-radius:50%;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    background:radial-gradient(circle at 35% 30%, #1c1d2c, #050508 72%);
+    box-shadow:
+      0 0 0 1px rgba(242,183,5,.35),
+      0 0 40px 6px rgba(242,183,5,.18),
+      inset 0 0 22px rgba(0,0,0,.6);
+  }
+  .core .label{
+    font-family:"Courier New",monospace;
+    font-size:9px;
+    letter-spacing:.16em;
+    color:var(--muted);
+    text-transform:uppercase;
+    margin-bottom:3px;
+  }
+  .core .types{
+    font-size:clamp(12px,3.4vw,16px);
+    font-weight:700;
+    line-height:1.15;
+  }
+
+  .node{
+    cursor:default;
+  }
+  .node text{
+    font-family:"Courier New",monospace;
+    font-size:9.5px;
+    font-weight:700;
+    fill:#07070d;
+    text-anchor:middle;
+    dominant-baseline:middle;
+    letter-spacing:.02em;
+  }
+  .node .badge{
+    stroke:rgba(0,0,0,.35);
+    stroke-width:1;
+  }
+  .node .mult{
+    font-family:"Courier New",monospace;
+    font-size:8px;
+    font-weight:700;
+    text-anchor:middle;
+  }
+
+  /* legend + readout */
+  .legend{
+    display:flex;
+    justify-content:center;
+    gap:14px;
+    flex-wrap:wrap;
+    margin:18px 0 30px;
+    font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:11.5px;
+    color:var(--muted);
+  }
+  .legend span{display:inline-flex;align-items:center;gap:5px;}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;}
+
+  .readout{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+    max-width:560px;
+    margin:0 auto;
+  }
+  @media (max-width:520px){ .readout{grid-template-columns:1fr;} }
+  .card{
+    background:var(--panel);
+    border:1px solid var(--panel-edge);
+    border-radius:12px;
+    padding:14px 16px;
+  }
+  .card h3{
+    margin:0 0 8px;
+    font-family:"Courier New",monospace;
+    font-size:11px;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    font-weight:700;
+  }
+  .card.weak h3{color:var(--weak2);}
+  .card.resist h3{color:var(--resist2);}
+  .taglist{display:flex;flex-wrap:wrap;gap:6px;}
+  .tag{
+    font-family:-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:12.5px;
+    padding:4px 9px;
+    border-radius:8px;
+    color:#07070d;
+    font-weight:600;
+  }
+  .empty{color:var(--muted);font-size:12.5px;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;}
+
+  footer{
+    text-align:center;
+    margin-top:34px;
+    color:var(--muted);
+    font-size:11px;
+    font-family:"Courier New",monospace;
+    letter-spacing:.04em;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Solar Eclipse · Field Reference</div>
+    <h1>Type <em>Matchup</em> Finder</h1>
+    <p class="sub">Search a Pokémon to see exactly what beats it and what it shoulders off, or build a type combo manually below.</p>
+  </header>
+
+  <div class="search-wrap">
+    <div class="search-label">Search a Pokémon</div>
+    <input type="text" id="pokeSearch" placeholder="Start typing… e.g. sol" autocomplete="off">
+    <div class="suggestions" id="suggestions"></div>
+  </div>
+  <button class="clear-btn" id="clearBtn" style="display:none;">✕ Clear Pokémon, edit types manually</button>
+
+  <div class="answer" id="answerBox">
+    <div class="answer-head" id="answerHead">Normal</div>
+    <div class="card weak">
+      <h3>Weak to</h3>
+      <div class="taglist" id="weakList"></div>
+    </div>
+    <div class="card resist">
+      <h3>Strong against</h3>
+      <div class="taglist" id="resistList"></div>
+    </div>
+  </div>
+
+  <div class="or-divider">Or build a type combo by hand</div>
+  <div class="picker" id="picker"></div>
+  <div class="picker-note">Selected: <b id="selNote">Normal</b> — tap a second chip to add a dual type, tap it again to remove.</div>
+
+  <details class="wheel-details">
+    <summary>Show the full type chart</summary>
+    <div class="stage">
+      <svg id="wheel" viewBox="0 0 560 560"></svg>
+      <div class="core">
+        <div class="label" id="coreSub">Defending as</div>
+        <div class="types" id="coreLabel">Normal</div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--weak4)"></i>4× weak</span>
+      <span><i class="dot" style="background:var(--weak2)"></i>2× weak</span>
+      <span><i class="dot" style="background:var(--neutral);border:1px solid #444"></i>1× neutral</span>
+      <span><i class="dot" style="background:var(--resist2)"></i>½× resist</span>
+      <span><i class="dot" style="background:var(--resist4)"></i>¼× resist</span>
+      <span><i class="dot" style="background:var(--immune)"></i>0× immune</span>
+    </div>
+  </details>
+
+  <footer>STANDARD GEN 6+ TYPE CHART · FAN-GAME TYPING TWEAKS PER-POKÉMON NOT REFLECTED HERE</footer>
+</div>
+
+
+<script>
+const COLORS = {
+  Normal:"#A8A878", Fire:"#F08030", Water:"#6890F0", Electric:"#F8D030",
+  Grass:"#78C850", Ice:"#98D8D8", Fighting:"#C03028", Poison:"#A040A0",
+  Ground:"#E0C068", Flying:"#A890F0", Psychic:"#F85888", Bug:"#A8B820",
+  Rock:"#B8A038", Ghost:"#705898", Dragon:"#7038F8", Dark:"#705848",
+  Steel:"#B8B8D0", Fairy:"#EE99AC"
+};
+const TYPES = Object.keys(COLORS);
+
+// name -> [types], national dex base forms, gen 1-9
+const POKEMON = [{"name":"Abomasnow","types":["Grass","Ice"]},{"name":"Abra","types":["Psychic"]},{"name":"Absol","types":["Dark"]},{"name":"Accelgor","types":["Bug"]},{"name":"Aerodactyl","types":["Rock","Flying"]},{"name":"Aggron","types":["Steel","Rock"]},{"name":"Aipom","types":["Normal"]},{"name":"Alakazam","types":["Psychic"]},{"name":"Alcremie","types":["Fairy"]},{"name":"Alomomola","types":["Water"]},{"name":"Altaria","types":["Dragon","Flying"]},{"name":"Amaura","types":["Rock","Ice"]},{"name":"Ambipom","types":["Normal"]},{"name":"Amoonguss","types":["Grass","Poison"]},{"name":"Ampharos","types":["Electric"]},{"name":"Annihilape","types":["Fighting","Ghost"]},{"name":"Anorith","types":["Rock","Bug"]},{"name":"Appletun","types":["Grass","Dragon"]},{"name":"Applin","types":["Grass","Dragon"]},{"name":"Araquanid","types":["Water","Bug"]},{"name":"Arbok","types":["Poison"]},{"name":"Arboliva","types":["Grass","Normal"]},{"name":"Arcanine","types":["Fire"]},{"name":"Arceus","types":["Normal"]},{"name":"Archaludon","types":["Steel","Dragon"]},{"name":"Archen","types":["Rock","Flying"]},{"name":"Archeops","types":["Rock","Flying"]},{"name":"Arctibax","types":["Dragon","Ice"]},{"name":"Arctovish","types":["Water","Ice"]},{"name":"Arctozolt","types":["Electric","Ice"]},{"name":"Ariados","types":["Bug","Poison"]},{"name":"Armaldo","types":["Rock","Bug"]},{"name":"Armarouge","types":["Fire","Psychic"]},{"name":"Aromatisse","types":["Fairy"]},{"name":"Aron","types":["Steel","Rock"]},{"name":"Arrokuda","types":["Water"]},{"name":"Articuno","types":["Ice","Flying"]},{"name":"Audino","types":["Normal"]},{"name":"Aurorus","types":["Rock","Ice"]},{"name":"Avalugg","types":["Ice"]},{"name":"Axew","types":["Dragon"]},{"name":"Azelf","types":["Psychic"]},{"name":"Azumarill","types":["Water","Fairy"]},{"name":"Azurill","types":["Normal","Fairy"]},{"name":"Bagon","types":["Dragon"]},{"name":"Baltoy","types":["Ground","Psychic"]},{"name":"Banette","types":["Ghost"]},{"name":"Barbaracle","types":["Rock","Water"]},{"name":"Barboach","types":["Water","Ground"]},{"name":"Barraskewda","types":["Water"]},{"name":"Bastiodon","types":["Rock","Steel"]},{"name":"Baxcalibur","types":["Dragon","Ice"]},{"name":"Bayleef","types":["Grass"]},{"name":"Beartic","types":["Ice"]},{"name":"Beautifly","types":["Bug","Flying"]},{"name":"Beedrill","types":["Bug","Poison"]},{"name":"Beheeyem","types":["Psychic"]},{"name":"Beldum","types":["Steel","Psychic"]},{"name":"Bellibolt","types":["Electric"]},{"name":"Bellossom","types":["Grass"]},{"name":"Bellsprout","types":["Grass","Poison"]},{"name":"Bergmite","types":["Ice"]},{"name":"Bewear","types":["Normal","Fighting"]},{"name":"Bibarel","types":["Normal","Water"]},{"name":"Bidoof","types":["Normal"]},{"name":"Binacle","types":["Rock","Water"]},{"name":"Bisharp","types":["Dark","Steel"]},{"name":"Blacephalon","types":["Fire","Ghost"]},{"name":"Blastoise","types":["Water"]},{"name":"Blaziken","types":["Fire","Fighting"]},{"name":"Blipbug","types":["Bug"]},{"name":"Blissey","types":["Normal"]},{"name":"Blitzle","types":["Electric"]},{"name":"Boldore","types":["Rock"]},{"name":"Boltund","types":["Electric"]},{"name":"Bombirdier","types":["Flying","Dark"]},{"name":"Bonsly","types":["Rock"]},{"name":"Bouffalant","types":["Normal"]},{"name":"Bounsweet","types":["Grass"]},{"name":"Braixen","types":["Fire"]},{"name":"Brambleghast","types":["Grass","Ghost"]},{"name":"Bramblin","types":["Grass","Ghost"]},{"name":"Braviary","types":["Normal","Flying"]},{"name":"Breloom","types":["Grass","Fighting"]},{"name":"Brionne","types":["Water"]},{"name":"Bronzong","types":["Steel","Psychic"]},{"name":"Bronzor","types":["Steel","Psychic"]},{"name":"Bruxish","types":["Water","Psychic"]},{"name":"Budew","types":["Grass","Poison"]},{"name":"Buizel","types":["Water"]},{"name":"Bulbasaur","types":["Grass","Poison"]},{"name":"Buneary","types":["Normal"]},{"name":"Bunnelby","types":["Normal"]},{"name":"Burmy","types":["Bug"]},{"name":"Butterfree","types":["Bug","Flying"]},{"name":"Buzzwole","types":["Bug","Fighting"]},{"name":"Cacnea","types":["Grass"]},{"name":"Cacturne","types":["Grass","Dark"]},{"name":"Calyrex","types":["Psychic","Grass"]},{"name":"Camerupt","types":["Fire","Ground"]},{"name":"Capsakid","types":["Grass"]},{"name":"Carbink","types":["Rock","Fairy"]},{"name":"Carkol","types":["Rock","Fire"]},{"name":"Carnivine","types":["Grass"]},{"name":"Carracosta","types":["Water","Rock"]},{"name":"Carvanha","types":["Water","Dark"]},{"name":"Cascoon","types":["Bug"]},{"name":"Castform","types":["Normal"]},{"name":"Caterpie","types":["Bug"]},{"name":"Celebi","types":["Psychic","Grass"]},{"name":"Celesteela","types":["Steel","Flying"]},{"name":"Centiskorch","types":["Fire","Bug"]},{"name":"Ceruledge","types":["Fire","Ghost"]},{"name":"Cetitan","types":["Ice"]},{"name":"Cetoddle","types":["Ice"]},{"name":"Chandelure","types":["Ghost","Fire"]},{"name":"Chansey","types":["Normal"]},{"name":"Charcadet","types":["Fire"]},{"name":"Charizard","types":["Fire","Flying"]},{"name":"Charjabug","types":["Bug","Electric"]},{"name":"Charmander","types":["Fire"]},{"name":"Charmeleon","types":["Fire"]},{"name":"Chatot","types":["Normal","Flying"]},{"name":"Cherrim","types":["Grass"]},{"name":"Cherubi","types":["Grass"]},{"name":"Chesnaught","types":["Grass","Fighting"]},{"name":"Chespin","types":["Grass"]},{"name":"Chewtle","types":["Water"]},{"name":"Chikorita","types":["Grass"]},{"name":"Chimchar","types":["Fire"]},{"name":"Chimecho","types":["Psychic"]},{"name":"Chinchou","types":["Water","Electric"]},{"name":"Chingling","types":["Psychic"]},{"name":"Cinccino","types":["Normal"]},{"name":"Cinderace","types":["Fire"]},{"name":"Clamperl","types":["Water"]},{"name":"Clauncher","types":["Water"]},{"name":"Clawitzer","types":["Water"]},{"name":"Claydol","types":["Ground","Psychic"]},{"name":"Clefable","types":["Fairy"]},{"name":"Clefairy","types":["Fairy"]},{"name":"Cleffa","types":["Fairy"]},{"name":"Clobbopus","types":["Fighting"]},{"name":"Clodsire","types":["Poison","Ground"]},{"name":"Cloyster","types":["Water","Ice"]},{"name":"Coalossal","types":["Rock","Fire"]},{"name":"Cobalion","types":["Steel","Fighting"]},{"name":"Cofagrigus","types":["Ghost"]},{"name":"Combee","types":["Bug","Flying"]},{"name":"Combusken","types":["Fire","Fighting"]},{"name":"Comfey","types":["Fairy"]},{"name":"Conkeldurr","types":["Fighting"]},{"name":"Copperajah","types":["Steel"]},{"name":"Corphish","types":["Water"]},{"name":"Corsola","types":["Water","Rock"]},{"name":"Corviknight","types":["Flying","Steel"]},{"name":"Corvisquire","types":["Flying"]},{"name":"Cosmoem","types":["Psychic"]},{"name":"Cosmog","types":["Psychic"]},{"name":"Cottonee","types":["Grass","Fairy"]},{"name":"Crabominable","types":["Fighting","Ice"]},{"name":"Crabrawler","types":["Fighting"]},{"name":"Cradily","types":["Rock","Grass"]},{"name":"Cramorant","types":["Flying","Water"]},{"name":"Cranidos","types":["Rock"]},{"name":"Crawdaunt","types":["Water","Dark"]},{"name":"Cresselia","types":["Psychic"]},{"name":"Croagunk","types":["Poison","Fighting"]},{"name":"Crobat","types":["Poison","Flying"]},{"name":"Crocalor","types":["Fire"]},{"name":"Croconaw","types":["Water"]},{"name":"Crustle","types":["Bug","Rock"]},{"name":"Cryogonal","types":["Ice"]},{"name":"Cubchoo","types":["Ice"]},{"name":"Cubone","types":["Ground"]},{"name":"Cufant","types":["Steel"]},{"name":"Cursola","types":["Ghost"]},{"name":"Cutiefly","types":["Bug","Fairy"]},{"name":"Cyclizar","types":["Dragon","Normal"]},{"name":"Cyndaquil","types":["Fire"]},{"name":"Dachsbun","types":["Fairy"]},{"name":"Darkrai","types":["Dark"]},{"name":"Dartrix","types":["Grass","Flying"]},{"name":"Darumaka","types":["Fire"]},{"name":"Decidueye","types":["Grass","Ghost"]},{"name":"Dedenne","types":["Electric","Fairy"]},{"name":"Deerling","types":["Normal","Grass"]},{"name":"Deino","types":["Dark","Dragon"]},{"name":"Delcatty","types":["Normal"]},{"name":"Delibird","types":["Ice","Flying"]},{"name":"Delphox","types":["Fire","Psychic"]},{"name":"Dewgong","types":["Water","Ice"]},{"name":"Dewott","types":["Water"]},{"name":"Dewpider","types":["Water","Bug"]},{"name":"Dhelmise","types":["Ghost","Grass"]},{"name":"Dialga","types":["Steel","Dragon"]},{"name":"Diancie","types":["Rock","Fairy"]},{"name":"Diggersby","types":["Normal","Ground"]},{"name":"Diglett","types":["Ground"]},{"name":"Dipplin","types":["Grass","Dragon"]},{"name":"Ditto","types":["Normal"]},{"name":"Dodrio","types":["Normal","Flying"]},{"name":"Doduo","types":["Normal","Flying"]},{"name":"Dolliv","types":["Grass","Normal"]},{"name":"Dondozo","types":["Water"]},{"name":"Donphan","types":["Ground"]},{"name":"Dottler","types":["Bug","Psychic"]},{"name":"Doublade","types":["Steel","Ghost"]},{"name":"Dracovish","types":["Water","Dragon"]},{"name":"Dracozolt","types":["Electric","Dragon"]},{"name":"Dragalge","types":["Poison","Dragon"]},{"name":"Dragapult","types":["Dragon","Ghost"]},{"name":"Dragonair","types":["Dragon"]},{"name":"Dragonite","types":["Dragon","Flying"]},{"name":"Drakloak","types":["Dragon","Ghost"]},{"name":"Drampa","types":["Normal","Dragon"]},{"name":"Drapion","types":["Poison","Dark"]},{"name":"Dratini","types":["Dragon"]},{"name":"Drednaw","types":["Water","Rock"]},{"name":"Dreepy","types":["Dragon","Ghost"]},{"name":"Drifblim","types":["Ghost","Flying"]},{"name":"Drifloon","types":["Ghost","Flying"]},{"name":"Drilbur","types":["Ground"]},{"name":"Drizzile","types":["Water"]},{"name":"Drowzee","types":["Psychic"]},{"name":"Druddigon","types":["Dragon"]},{"name":"Dubwool","types":["Normal"]},{"name":"Ducklett","types":["Water","Flying"]},{"name":"Dugtrio","types":["Ground"]},{"name":"Dunsparce","types":["Normal"]},{"name":"Duosion","types":["Psychic"]},{"name":"Duraludon","types":["Steel","Dragon"]},{"name":"Durant","types":["Bug","Steel"]},{"name":"Dusclops","types":["Ghost"]},{"name":"Dusknoir","types":["Ghost"]},{"name":"Duskull","types":["Ghost"]},{"name":"Dustox","types":["Bug","Poison"]},{"name":"Dwebble","types":["Bug","Rock"]},{"name":"Eelektrik","types":["Electric"]},{"name":"Eelektross","types":["Electric"]},{"name":"Eevee","types":["Normal"]},{"name":"Ekans","types":["Poison"]},{"name":"Eldegoss","types":["Grass"]},{"name":"Electabuzz","types":["Electric"]},{"name":"Electivire","types":["Electric"]},{"name":"Electrike","types":["Electric"]},{"name":"Electrode","types":["Electric"]},{"name":"Elekid","types":["Electric"]},{"name":"Elgyem","types":["Psychic"]},{"name":"Emboar","types":["Fire","Fighting"]},{"name":"Emolga","types":["Electric","Flying"]},{"name":"Empoleon","types":["Water","Steel"]},{"name":"Entei","types":["Fire"]},{"name":"Escavalier","types":["Bug","Steel"]},{"name":"Espathra","types":["Psychic"]},{"name":"Espeon","types":["Psychic"]},{"name":"Espurr","types":["Psychic"]},{"name":"Eternatus","types":["Poison","Dragon"]},{"name":"Excadrill","types":["Ground","Steel"]},{"name":"Exeggcute","types":["Grass","Psychic"]},{"name":"Exeggutor","types":["Grass","Psychic"]},{"name":"Exploud","types":["Normal"]},{"name":"Falinks","types":["Fighting"]},{"name":"Farfetch\u2019d","types":["Normal","Flying"]},{"name":"Farigiraf","types":["Normal","Psychic"]},{"name":"Fearow","types":["Normal","Flying"]},{"name":"Feebas","types":["Water"]},{"name":"Fennekin","types":["Fire"]},{"name":"Feraligatr","types":["Water"]},{"name":"Ferroseed","types":["Grass","Steel"]},{"name":"Ferrothorn","types":["Grass","Steel"]},{"name":"Fezandipiti","types":["Poison","Fairy"]},{"name":"Fidough","types":["Fairy"]},{"name":"Finizen","types":["Water"]},{"name":"Finneon","types":["Water"]},{"name":"Flaaffy","types":["Electric"]},{"name":"Flab\u00e9b\u00e9","types":["Fairy"]},{"name":"Flamigo","types":["Flying","Fighting"]},{"name":"Flapple","types":["Grass","Dragon"]},{"name":"Flareon","types":["Fire"]},{"name":"Fletchinder","types":["Fire","Flying"]},{"name":"Fletchling","types":["Normal","Flying"]},{"name":"Flittle","types":["Psychic"]},{"name":"Floatzel","types":["Water"]},{"name":"Floette","types":["Fairy"]},{"name":"Floragato","types":["Grass"]},{"name":"Florges","types":["Fairy"]},{"name":"Flygon","types":["Ground","Dragon"]},{"name":"Fomantis","types":["Grass"]},{"name":"Foongus","types":["Grass","Poison"]},{"name":"Forretress","types":["Bug","Steel"]},{"name":"Fraxure","types":["Dragon"]},{"name":"Frigibax","types":["Dragon","Ice"]},{"name":"Froakie","types":["Water"]},{"name":"Frogadier","types":["Water"]},{"name":"Froslass","types":["Ice","Ghost"]},{"name":"Frosmoth","types":["Ice","Bug"]},{"name":"Fuecoco","types":["Fire"]},{"name":"Furfrou","types":["Normal"]},{"name":"Furret","types":["Normal"]},{"name":"Gabite","types":["Dragon","Ground"]},{"name":"Gallade","types":["Psychic","Fighting"]},{"name":"Galvantula","types":["Bug","Electric"]},{"name":"Garbodor","types":["Poison"]},{"name":"Garchomp","types":["Dragon","Ground"]},{"name":"Gardevoir","types":["Psychic","Fairy"]},{"name":"Garganacl","types":["Rock"]},{"name":"Gastly","types":["Ghost","Poison"]},{"name":"Gastrodon","types":["Water","Ground"]},{"name":"Genesect","types":["Bug","Steel"]},{"name":"Gengar","types":["Ghost","Poison"]},{"name":"Geodude","types":["Rock","Ground"]},{"name":"Gholdengo","types":["Steel","Ghost"]},{"name":"Gible","types":["Dragon","Ground"]},{"name":"Gigalith","types":["Rock"]},{"name":"Gimmighoul","types":["Ghost"]},{"name":"Girafarig","types":["Normal","Psychic"]},{"name":"Glaceon","types":["Ice"]},{"name":"Glalie","types":["Ice"]},{"name":"Glameow","types":["Normal"]},{"name":"Glastrier","types":["Ice"]},{"name":"Gligar","types":["Ground","Flying"]},{"name":"Glimmet","types":["Rock","Poison"]},{"name":"Glimmora","types":["Rock","Poison"]},{"name":"Gliscor","types":["Ground","Flying"]},{"name":"Gloom","types":["Grass","Poison"]},{"name":"Gogoat","types":["Grass"]},{"name":"Golbat","types":["Poison","Flying"]},{"name":"Goldeen","types":["Water"]},{"name":"Golduck","types":["Water"]},{"name":"Golem","types":["Rock","Ground"]},{"name":"Golett","types":["Ground","Ghost"]},{"name":"Golisopod","types":["Bug","Water"]},{"name":"Golurk","types":["Ground","Ghost"]},{"name":"Goodra","types":["Dragon"]},{"name":"Goomy","types":["Dragon"]},{"name":"Gorebyss","types":["Water"]},{"name":"Gossifleur","types":["Grass"]},{"name":"Gothita","types":["Psychic"]},{"name":"Gothitelle","types":["Psychic"]},{"name":"Gothorita","types":["Psychic"]},{"name":"Grafaiai","types":["Poison","Normal"]},{"name":"Granbull","types":["Fairy"]},{"name":"Grapploct","types":["Fighting"]},{"name":"Graveler","types":["Rock","Ground"]},{"name":"Greavard","types":["Ghost"]},{"name":"Greedent","types":["Normal"]},{"name":"Greninja","types":["Water","Dark"]},{"name":"Grimer","types":["Poison"]},{"name":"Grimmsnarl","types":["Dark","Fairy"]},{"name":"Grookey","types":["Grass"]},{"name":"Grotle","types":["Grass"]},{"name":"Groudon","types":["Ground"]},{"name":"Grovyle","types":["Grass"]},{"name":"Growlithe","types":["Fire"]},{"name":"Grubbin","types":["Bug"]},{"name":"Grumpig","types":["Psychic"]},{"name":"Gulpin","types":["Poison"]},{"name":"Gumshoos","types":["Normal"]},{"name":"Gurdurr","types":["Fighting"]},{"name":"Guzzlord","types":["Dark","Dragon"]},{"name":"Gyarados","types":["Water","Flying"]},{"name":"Happiny","types":["Normal"]},{"name":"Hariyama","types":["Fighting"]},{"name":"Hatenna","types":["Psychic"]},{"name":"Hatterene","types":["Psychic","Fairy"]},{"name":"Hattrem","types":["Psychic"]},{"name":"Haunter","types":["Ghost","Poison"]},{"name":"Hawlucha","types":["Fighting","Flying"]},{"name":"Haxorus","types":["Dragon"]},{"name":"Heatmor","types":["Fire"]},{"name":"Heatran","types":["Fire","Steel"]},{"name":"Heliolisk","types":["Electric","Normal"]},{"name":"Helioptile","types":["Electric","Normal"]},{"name":"Heracross","types":["Bug","Fighting"]},{"name":"Herdier","types":["Normal"]},{"name":"Hippopotas","types":["Ground"]},{"name":"Hippowdon","types":["Ground"]},{"name":"Hitmonchan","types":["Fighting"]},{"name":"Hitmonlee","types":["Fighting"]},{"name":"Hitmontop","types":["Fighting"]},{"name":"Honchkrow","types":["Dark","Flying"]},{"name":"Honedge","types":["Steel","Ghost"]},{"name":"Hoopa","types":["Psychic","Ghost"]},{"name":"Hoothoot","types":["Normal","Flying"]},{"name":"Hoppip","types":["Grass","Flying"]},{"name":"Horsea","types":["Water"]},{"name":"Houndoom","types":["Dark","Fire"]},{"name":"Houndour","types":["Dark","Fire"]},{"name":"Houndstone","types":["Ghost"]},{"name":"Huntail","types":["Water"]},{"name":"Hydrapple","types":["Grass","Dragon"]},{"name":"Hydreigon","types":["Dark","Dragon"]},{"name":"Hypno","types":["Psychic"]},{"name":"Igglybuff","types":["Normal","Fairy"]},{"name":"Illumise","types":["Bug"]},{"name":"Impidimp","types":["Dark","Fairy"]},{"name":"Incineroar","types":["Fire","Dark"]},{"name":"Infernape","types":["Fire","Fighting"]},{"name":"Inkay","types":["Dark","Psychic"]},{"name":"Inteleon","types":["Water"]},{"name":"Ivysaur","types":["Grass","Poison"]},{"name":"Jigglypuff","types":["Normal","Fairy"]},{"name":"Jirachi","types":["Steel","Psychic"]},{"name":"Jolteon","types":["Electric"]},{"name":"Joltik","types":["Bug","Electric"]},{"name":"Jumpluff","types":["Grass","Flying"]},{"name":"Jynx","types":["Ice","Psychic"]},{"name":"Kabuto","types":["Rock","Water"]},{"name":"Kabutops","types":["Rock","Water"]},{"name":"Kadabra","types":["Psychic"]},{"name":"Kakuna","types":["Bug","Poison"]},{"name":"Kangaskhan","types":["Normal"]},{"name":"Karrablast","types":["Bug"]},{"name":"Kartana","types":["Grass","Steel"]},{"name":"Kecleon","types":["Normal"]},{"name":"Kilowattrel","types":["Electric","Flying"]},{"name":"Kingambit","types":["Dark","Steel"]},{"name":"Kingdra","types":["Water","Dragon"]},{"name":"Kingler","types":["Water"]},{"name":"Kirlia","types":["Psychic","Fairy"]},{"name":"Klang","types":["Steel"]},{"name":"Klawf","types":["Rock"]},{"name":"Kleavor","types":["Bug","Rock"]},{"name":"Klefki","types":["Steel","Fairy"]},{"name":"Klink","types":["Steel"]},{"name":"Klinklang","types":["Steel"]},{"name":"Koffing","types":["Poison"]},{"name":"Komala","types":["Normal"]},{"name":"Koraidon","types":["Fighting","Dragon"]},{"name":"Krabby","types":["Water"]},{"name":"Kricketot","types":["Bug"]},{"name":"Kricketune","types":["Bug"]},{"name":"Krokorok","types":["Ground","Dark"]},{"name":"Krookodile","types":["Ground","Dark"]},{"name":"Kubfu","types":["Fighting"]},{"name":"Kyogre","types":["Water"]},{"name":"Kyurem","types":["Dragon","Ice"]},{"name":"Lairon","types":["Steel","Rock"]},{"name":"Lampent","types":["Ghost","Fire"]},{"name":"Lanturn","types":["Water","Electric"]},{"name":"Lapras","types":["Water","Ice"]},{"name":"Larvesta","types":["Bug","Fire"]},{"name":"Larvitar","types":["Rock","Ground"]},{"name":"Latias","types":["Dragon","Psychic"]},{"name":"Latios","types":["Dragon","Psychic"]},{"name":"Leafeon","types":["Grass"]},{"name":"Leavanny","types":["Bug","Grass"]},{"name":"Lechonk","types":["Normal"]},{"name":"Ledian","types":["Bug","Flying"]},{"name":"Ledyba","types":["Bug","Flying"]},{"name":"Lickilicky","types":["Normal"]},{"name":"Lickitung","types":["Normal"]},{"name":"Liepard","types":["Dark"]},{"name":"Lileep","types":["Rock","Grass"]},{"name":"Lilligant","types":["Grass"]},{"name":"Lillipup","types":["Normal"]},{"name":"Linoone","types":["Normal"]},{"name":"Litleo","types":["Fire","Normal"]},{"name":"Litten","types":["Fire"]},{"name":"Litwick","types":["Ghost","Fire"]},{"name":"Lokix","types":["Bug","Dark"]},{"name":"Lombre","types":["Water","Grass"]},{"name":"Lopunny","types":["Normal"]},{"name":"Lotad","types":["Water","Grass"]},{"name":"Loudred","types":["Normal"]},{"name":"Lucario","types":["Fighting","Steel"]},{"name":"Ludicolo","types":["Water","Grass"]},{"name":"Lugia","types":["Psychic","Flying"]},{"name":"Lumineon","types":["Water"]},{"name":"Lunala","types":["Psychic","Ghost"]},{"name":"Lunatone","types":["Rock","Psychic"]},{"name":"Lurantis","types":["Grass"]},{"name":"Luvdisc","types":["Water"]},{"name":"Luxio","types":["Electric"]},{"name":"Luxray","types":["Electric"]},{"name":"Mabosstiff","types":["Dark"]},{"name":"Machamp","types":["Fighting"]},{"name":"Machoke","types":["Fighting"]},{"name":"Machop","types":["Fighting"]},{"name":"Magby","types":["Fire"]},{"name":"Magcargo","types":["Fire","Rock"]},{"name":"Magearna","types":["Steel","Fairy"]},{"name":"Magikarp","types":["Water"]},{"name":"Magmar","types":["Fire"]},{"name":"Magmortar","types":["Fire"]},{"name":"Magnemite","types":["Electric","Steel"]},{"name":"Magneton","types":["Electric","Steel"]},{"name":"Magnezone","types":["Electric","Steel"]},{"name":"Makuhita","types":["Fighting"]},{"name":"Malamar","types":["Dark","Psychic"]},{"name":"Mamoswine","types":["Ice","Ground"]},{"name":"Manaphy","types":["Water"]},{"name":"Mandibuzz","types":["Dark","Flying"]},{"name":"Manectric","types":["Electric"]},{"name":"Mankey","types":["Fighting"]},{"name":"Mantine","types":["Water","Flying"]},{"name":"Mantyke","types":["Water","Flying"]},{"name":"Maractus","types":["Grass"]},{"name":"Mareanie","types":["Poison","Water"]},{"name":"Mareep","types":["Electric"]},{"name":"Marill","types":["Water","Fairy"]},{"name":"Marowak","types":["Ground"]},{"name":"Marshadow","types":["Fighting","Ghost"]},{"name":"Marshtomp","types":["Water","Ground"]},{"name":"Maschiff","types":["Dark"]},{"name":"Masquerain","types":["Bug","Flying"]},{"name":"Mawile","types":["Steel","Fairy"]},{"name":"Medicham","types":["Fighting","Psychic"]},{"name":"Meditite","types":["Fighting","Psychic"]},{"name":"Meganium","types":["Grass"]},{"name":"Melmetal","types":["Steel"]},{"name":"Meltan","types":["Steel"]},{"name":"Meowscarada","types":["Grass","Dark"]},{"name":"Meowth","types":["Normal"]},{"name":"Mesprit","types":["Psychic"]},{"name":"Metagross","types":["Steel","Psychic"]},{"name":"Metang","types":["Steel","Psychic"]},{"name":"Metapod","types":["Bug"]},{"name":"Mew","types":["Psychic"]},{"name":"Mewtwo","types":["Psychic"]},{"name":"Mienfoo","types":["Fighting"]},{"name":"Mienshao","types":["Fighting"]},{"name":"Mightyena","types":["Dark"]},{"name":"Milcery","types":["Fairy"]},{"name":"Milotic","types":["Water"]},{"name":"Miltank","types":["Normal"]},{"name":"Minccino","types":["Normal"]},{"name":"Minun","types":["Electric"]},{"name":"Miraidon","types":["Electric","Dragon"]},{"name":"Misdreavus","types":["Ghost"]},{"name":"Mismagius","types":["Ghost"]},{"name":"Moltres","types":["Fire","Flying"]},{"name":"Monferno","types":["Fire","Fighting"]},{"name":"Morelull","types":["Grass","Fairy"]},{"name":"Morgrem","types":["Dark","Fairy"]},{"name":"Mothim","types":["Bug","Flying"]},{"name":"Mudbray","types":["Ground"]},{"name":"Mudkip","types":["Water"]},{"name":"Mudsdale","types":["Ground"]},{"name":"Muk","types":["Poison"]},{"name":"Munchlax","types":["Normal"]},{"name":"Munkidori","types":["Poison","Psychic"]},{"name":"Munna","types":["Psychic"]},{"name":"Murkrow","types":["Dark","Flying"]},{"name":"Musharna","types":["Psychic"]},{"name":"Nacli","types":["Rock"]},{"name":"Naclstack","types":["Rock"]},{"name":"Naganadel","types":["Poison","Dragon"]},{"name":"Natu","types":["Psychic","Flying"]},{"name":"Necrozma","types":["Psychic"]},{"name":"Nickit","types":["Dark"]},{"name":"Nidoking","types":["Poison","Ground"]},{"name":"Nidoqueen","types":["Poison","Ground"]},{"name":"Nidorina","types":["Poison"]},{"name":"Nidorino","types":["Poison"]},{"name":"Nihilego","types":["Rock","Poison"]},{"name":"Nincada","types":["Bug","Ground"]},{"name":"Ninetales","types":["Fire"]},{"name":"Ninjask","types":["Bug","Flying"]},{"name":"Noctowl","types":["Normal","Flying"]},{"name":"Noibat","types":["Flying","Dragon"]},{"name":"Noivern","types":["Flying","Dragon"]},{"name":"Nosepass","types":["Rock"]},{"name":"Numel","types":["Fire","Ground"]},{"name":"Nuzleaf","types":["Grass","Dark"]},{"name":"Nymble","types":["Bug"]},{"name":"Obstagoon","types":["Dark","Normal"]},{"name":"Octillery","types":["Water"]},{"name":"Oddish","types":["Grass","Poison"]},{"name":"Ogerpon","types":["Grass"]},{"name":"Okidogi","types":["Poison","Fighting"]},{"name":"Omanyte","types":["Rock","Water"]},{"name":"Omastar","types":["Rock","Water"]},{"name":"Onix","types":["Rock","Ground"]},{"name":"Oranguru","types":["Normal","Psychic"]},{"name":"Orbeetle","types":["Bug","Psychic"]},{"name":"Orthworm","types":["Steel"]},{"name":"Oshawott","types":["Water"]},{"name":"Overqwil","types":["Dark","Poison"]},{"name":"Pachirisu","types":["Electric"]},{"name":"Palkia","types":["Water","Dragon"]},{"name":"Palossand","types":["Ghost","Ground"]},{"name":"Palpitoad","types":["Water","Ground"]},{"name":"Pancham","types":["Fighting"]},{"name":"Pangoro","types":["Fighting","Dark"]},{"name":"Panpour","types":["Water"]},{"name":"Pansage","types":["Grass"]},{"name":"Pansear","types":["Fire"]},{"name":"Paras","types":["Bug","Grass"]},{"name":"Parasect","types":["Bug","Grass"]},{"name":"Passimian","types":["Fighting"]},{"name":"Patrat","types":["Normal"]},{"name":"Pawmi","types":["Electric"]},{"name":"Pawmo","types":["Electric","Fighting"]},{"name":"Pawmot","types":["Electric","Fighting"]},{"name":"Pawniard","types":["Dark","Steel"]},{"name":"Pecharunt","types":["Poison","Ghost"]},{"name":"Pelipper","types":["Water","Flying"]},{"name":"Perrserker","types":["Steel"]},{"name":"Persian","types":["Normal"]},{"name":"Petilil","types":["Grass"]},{"name":"Phanpy","types":["Ground"]},{"name":"Phantump","types":["Ghost","Grass"]},{"name":"Pheromosa","types":["Bug","Fighting"]},{"name":"Phione","types":["Water"]},{"name":"Pichu","types":["Electric"]},{"name":"Pidgeot","types":["Normal","Flying"]},{"name":"Pidgeotto","types":["Normal","Flying"]},{"name":"Pidgey","types":["Normal","Flying"]},{"name":"Pidove","types":["Normal","Flying"]},{"name":"Pignite","types":["Fire","Fighting"]},{"name":"Pikachu","types":["Electric"]},{"name":"Pikipek","types":["Normal","Flying"]},{"name":"Piloswine","types":["Ice","Ground"]},{"name":"Pincurchin","types":["Electric"]},{"name":"Pineco","types":["Bug"]},{"name":"Pinsir","types":["Bug"]},{"name":"Piplup","types":["Water"]},{"name":"Plusle","types":["Electric"]},{"name":"Poipole","types":["Poison"]},{"name":"Politoed","types":["Water"]},{"name":"Poliwag","types":["Water"]},{"name":"Poliwhirl","types":["Water"]},{"name":"Poliwrath","types":["Water","Fighting"]},{"name":"Poltchageist","types":["Grass","Ghost"]},{"name":"Polteageist","types":["Ghost"]},{"name":"Ponyta","types":["Fire"]},{"name":"Poochyena","types":["Dark"]},{"name":"Popplio","types":["Water"]},{"name":"Porygon","types":["Normal"]},{"name":"Porygon2","types":["Normal"]},{"name":"Primarina","types":["Water","Fairy"]},{"name":"Primeape","types":["Fighting"]},{"name":"Prinplup","types":["Water"]},{"name":"Probopass","types":["Rock","Steel"]},{"name":"Psyduck","types":["Water"]},{"name":"Pupitar","types":["Rock","Ground"]},{"name":"Purrloin","types":["Dark"]},{"name":"Purugly","types":["Normal"]},{"name":"Pyukumuku","types":["Water"]},{"name":"Quagsire","types":["Water","Ground"]},{"name":"Quaquaval","types":["Water","Fighting"]},{"name":"Quaxly","types":["Water"]},{"name":"Quaxwell","types":["Water"]},{"name":"Quilava","types":["Fire"]},{"name":"Quilladin","types":["Grass"]},{"name":"Qwilfish","types":["Water","Poison"]},{"name":"Raboot","types":["Fire"]},{"name":"Rabsca","types":["Bug","Psychic"]},{"name":"Raichu","types":["Electric"]},{"name":"Raikou","types":["Electric"]},{"name":"Ralts","types":["Psychic","Fairy"]},{"name":"Rampardos","types":["Rock"]},{"name":"Rapidash","types":["Fire"]},{"name":"Raticate","types":["Normal"]},{"name":"Rattata","types":["Normal"]},{"name":"Rayquaza","types":["Dragon","Flying"]},{"name":"Regice","types":["Ice"]},{"name":"Regidrago","types":["Dragon"]},{"name":"Regieleki","types":["Electric"]},{"name":"Regigigas","types":["Normal"]},{"name":"Regirock","types":["Rock"]},{"name":"Registeel","types":["Steel"]},{"name":"Relicanth","types":["Water","Rock"]},{"name":"Rellor","types":["Bug"]},{"name":"Remoraid","types":["Water"]},{"name":"Reshiram","types":["Dragon","Fire"]},{"name":"Reuniclus","types":["Psychic"]},{"name":"Revavroom","types":["Steel","Poison"]},{"name":"Rhydon","types":["Ground","Rock"]},{"name":"Rhyhorn","types":["Ground","Rock"]},{"name":"Rhyperior","types":["Ground","Rock"]},{"name":"Ribombee","types":["Bug","Fairy"]},{"name":"Rillaboom","types":["Grass"]},{"name":"Riolu","types":["Fighting"]},{"name":"Rockruff","types":["Rock"]},{"name":"Roggenrola","types":["Rock"]},{"name":"Rolycoly","types":["Rock"]},{"name":"Rookidee","types":["Flying"]},{"name":"Roselia","types":["Grass","Poison"]},{"name":"Roserade","types":["Grass","Poison"]},{"name":"Rotom","types":["Electric","Ghost"]},{"name":"Rowlet","types":["Grass","Flying"]},{"name":"Rufflet","types":["Normal","Flying"]},{"name":"Runerigus","types":["Ground","Ghost"]},{"name":"Sableye","types":["Dark","Ghost"]},{"name":"Salamence","types":["Dragon","Flying"]},{"name":"Salandit","types":["Poison","Fire"]},{"name":"Salazzle","types":["Poison","Fire"]},{"name":"Samurott","types":["Water"]},{"name":"Sandaconda","types":["Ground"]},{"name":"Sandile","types":["Ground","Dark"]},{"name":"Sandshrew","types":["Ground"]},{"name":"Sandslash","types":["Ground"]},{"name":"Sandygast","types":["Ghost","Ground"]},{"name":"Sawk","types":["Fighting"]},{"name":"Sawsbuck","types":["Normal","Grass"]},{"name":"Scatterbug","types":["Bug"]},{"name":"Sceptile","types":["Grass"]},{"name":"Scizor","types":["Bug","Steel"]},{"name":"Scolipede","types":["Bug","Poison"]},{"name":"Scorbunny","types":["Fire"]},{"name":"Scovillain","types":["Grass","Fire"]},{"name":"Scrafty","types":["Dark","Fighting"]},{"name":"Scraggy","types":["Dark","Fighting"]},{"name":"Scyther","types":["Bug","Flying"]},{"name":"Seadra","types":["Water"]},{"name":"Seaking","types":["Water"]},{"name":"Sealeo","types":["Ice","Water"]},{"name":"Seedot","types":["Grass"]},{"name":"Seel","types":["Water"]},{"name":"Seismitoad","types":["Water","Ground"]},{"name":"Sentret","types":["Normal"]},{"name":"Serperior","types":["Grass"]},{"name":"Servine","types":["Grass"]},{"name":"Seviper","types":["Poison"]},{"name":"Sewaddle","types":["Bug","Grass"]},{"name":"Sharpedo","types":["Water","Dark"]},{"name":"Shedinja","types":["Bug","Ghost"]},{"name":"Shelgon","types":["Dragon"]},{"name":"Shellder","types":["Water"]},{"name":"Shellos","types":["Water"]},{"name":"Shelmet","types":["Bug"]},{"name":"Shieldon","types":["Rock","Steel"]},{"name":"Shiftry","types":["Grass","Dark"]},{"name":"Shiinotic","types":["Grass","Fairy"]},{"name":"Shinx","types":["Electric"]},{"name":"Shroodle","types":["Poison","Normal"]},{"name":"Shroomish","types":["Grass"]},{"name":"Shuckle","types":["Bug","Rock"]},{"name":"Shuppet","types":["Ghost"]},{"name":"Sigilyph","types":["Psychic","Flying"]},{"name":"Silcoon","types":["Bug"]},{"name":"Silicobra","types":["Ground"]},{"name":"Silvally","types":["Normal"]},{"name":"Simipour","types":["Water"]},{"name":"Simisage","types":["Grass"]},{"name":"Simisear","types":["Fire"]},{"name":"Sinistcha","types":["Grass","Ghost"]},{"name":"Sinistea","types":["Ghost"]},{"name":"Sirfetch\u2019d","types":["Fighting"]},{"name":"Sizzlipede","types":["Fire","Bug"]},{"name":"Skarmory","types":["Steel","Flying"]},{"name":"Skeledirge","types":["Fire","Ghost"]},{"name":"Skiddo","types":["Grass"]},{"name":"Skiploom","types":["Grass","Flying"]},{"name":"Skitty","types":["Normal"]},{"name":"Skorupi","types":["Poison","Bug"]},{"name":"Skrelp","types":["Poison","Water"]},{"name":"Skuntank","types":["Poison","Dark"]},{"name":"Skwovet","types":["Normal"]},{"name":"Slaking","types":["Normal"]},{"name":"Slakoth","types":["Normal"]},{"name":"Sliggoo","types":["Dragon"]},{"name":"Slowbro","types":["Water","Psychic"]},{"name":"Slowking","types":["Water","Psychic"]},{"name":"Slowpoke","types":["Water","Psychic"]},{"name":"Slugma","types":["Fire"]},{"name":"Slurpuff","types":["Fairy"]},{"name":"Smeargle","types":["Normal"]},{"name":"Smoliv","types":["Grass","Normal"]},{"name":"Smoochum","types":["Ice","Psychic"]},{"name":"Sneasel","types":["Dark","Ice"]},{"name":"Sneasler","types":["Fighting","Poison"]},{"name":"Snivy","types":["Grass"]},{"name":"Snom","types":["Ice","Bug"]},{"name":"Snorlax","types":["Normal"]},{"name":"Snorunt","types":["Ice"]},{"name":"Snover","types":["Grass","Ice"]},{"name":"Snubbull","types":["Fairy"]},{"name":"Sobble","types":["Water"]},{"name":"Solgaleo","types":["Psychic","Steel"]},{"name":"Solosis","types":["Psychic"]},{"name":"Solrock","types":["Rock","Psychic"]},{"name":"Spearow","types":["Normal","Flying"]},{"name":"Spectrier","types":["Ghost"]},{"name":"Spewpa","types":["Bug"]},{"name":"Spheal","types":["Ice","Water"]},{"name":"Spidops","types":["Bug"]},{"name":"Spinarak","types":["Bug","Poison"]},{"name":"Spinda","types":["Normal"]},{"name":"Spiritomb","types":["Ghost","Dark"]},{"name":"Spoink","types":["Psychic"]},{"name":"Sprigatito","types":["Grass"]},{"name":"Spritzee","types":["Fairy"]},{"name":"Squirtle","types":["Water"]},{"name":"Stakataka","types":["Rock","Steel"]},{"name":"Stantler","types":["Normal"]},{"name":"Staraptor","types":["Normal","Flying"]},{"name":"Staravia","types":["Normal","Flying"]},{"name":"Starly","types":["Normal","Flying"]},{"name":"Starmie","types":["Water","Psychic"]},{"name":"Staryu","types":["Water"]},{"name":"Steelix","types":["Steel","Ground"]},{"name":"Steenee","types":["Grass"]},{"name":"Stonjourner","types":["Rock"]},{"name":"Stoutland","types":["Normal"]},{"name":"Stufful","types":["Normal","Fighting"]},{"name":"Stunfisk","types":["Ground","Electric"]},{"name":"Stunky","types":["Poison","Dark"]},{"name":"Sudowoodo","types":["Rock"]},{"name":"Suicune","types":["Water"]},{"name":"Sunflora","types":["Grass"]},{"name":"Sunkern","types":["Grass"]},{"name":"Surskit","types":["Bug","Water"]},{"name":"Swablu","types":["Normal","Flying"]},{"name":"Swadloon","types":["Bug","Grass"]},{"name":"Swalot","types":["Poison"]},{"name":"Swampert","types":["Water","Ground"]},{"name":"Swanna","types":["Water","Flying"]},{"name":"Swellow","types":["Normal","Flying"]},{"name":"Swinub","types":["Ice","Ground"]},{"name":"Swirlix","types":["Fairy"]},{"name":"Swoobat","types":["Psychic","Flying"]},{"name":"Sylveon","types":["Fairy"]},{"name":"Tadbulb","types":["Electric"]},{"name":"Taillow","types":["Normal","Flying"]},{"name":"Talonflame","types":["Fire","Flying"]},{"name":"Tandemaus","types":["Normal"]},{"name":"Tangela","types":["Grass"]},{"name":"Tangrowth","types":["Grass"]},{"name":"Tarountula","types":["Bug"]},{"name":"Tauros","types":["Normal"]},{"name":"Teddiursa","types":["Normal"]},{"name":"Tentacool","types":["Water","Poison"]},{"name":"Tentacruel","types":["Water","Poison"]},{"name":"Tepig","types":["Fire"]},{"name":"Terapagos","types":["Normal"]},{"name":"Terrakion","types":["Rock","Fighting"]},{"name":"Thievul","types":["Dark"]},{"name":"Throh","types":["Fighting"]},{"name":"Thwackey","types":["Grass"]},{"name":"Timburr","types":["Fighting"]},{"name":"Tinkatink","types":["Fairy","Steel"]},{"name":"Tinkaton","types":["Fairy","Steel"]},{"name":"Tinkatuff","types":["Fairy","Steel"]},{"name":"Tirtouga","types":["Water","Rock"]},{"name":"Toedscool","types":["Ground","Grass"]},{"name":"Toedscruel","types":["Ground","Grass"]},{"name":"Togedemaru","types":["Electric","Steel"]},{"name":"Togekiss","types":["Fairy","Flying"]},{"name":"Togepi","types":["Fairy"]},{"name":"Togetic","types":["Fairy","Flying"]},{"name":"Torchic","types":["Fire"]},{"name":"Torkoal","types":["Fire"]},{"name":"Torracat","types":["Fire"]},{"name":"Torterra","types":["Grass","Ground"]},{"name":"Totodile","types":["Water"]},{"name":"Toucannon","types":["Normal","Flying"]},{"name":"Toxapex","types":["Poison","Water"]},{"name":"Toxel","types":["Electric","Poison"]},{"name":"Toxicroak","types":["Poison","Fighting"]},{"name":"Tranquill","types":["Normal","Flying"]},{"name":"Trapinch","types":["Ground"]},{"name":"Treecko","types":["Grass"]},{"name":"Trevenant","types":["Ghost","Grass"]},{"name":"Tropius","types":["Grass","Flying"]},{"name":"Trubbish","types":["Poison"]},{"name":"Trumbeak","types":["Normal","Flying"]},{"name":"Tsareena","types":["Grass"]},{"name":"Turtonator","types":["Fire","Dragon"]},{"name":"Turtwig","types":["Grass"]},{"name":"Tympole","types":["Water"]},{"name":"Tynamo","types":["Electric"]},{"name":"Typhlosion","types":["Fire"]},{"name":"Tyranitar","types":["Rock","Dark"]},{"name":"Tyrantrum","types":["Rock","Dragon"]},{"name":"Tyrogue","types":["Fighting"]},{"name":"Tyrunt","types":["Rock","Dragon"]},{"name":"Umbreon","types":["Dark"]},{"name":"Unfezant","types":["Normal","Flying"]},{"name":"Unown","types":["Psychic"]},{"name":"Ursaluna","types":["Ground","Normal"]},{"name":"Ursaring","types":["Normal"]},{"name":"Uxie","types":["Psychic"]},{"name":"Vanillish","types":["Ice"]},{"name":"Vanillite","types":["Ice"]},{"name":"Vanilluxe","types":["Ice"]},{"name":"Vaporeon","types":["Water"]},{"name":"Varoom","types":["Steel","Poison"]},{"name":"Veluza","types":["Water","Psychic"]},{"name":"Venipede","types":["Bug","Poison"]},{"name":"Venomoth","types":["Bug","Poison"]},{"name":"Venonat","types":["Bug","Poison"]},{"name":"Venusaur","types":["Grass","Poison"]},{"name":"Vespiquen","types":["Bug","Flying"]},{"name":"Vibrava","types":["Ground","Dragon"]},{"name":"Victini","types":["Psychic","Fire"]},{"name":"Victreebel","types":["Grass","Poison"]},{"name":"Vigoroth","types":["Normal"]},{"name":"Vikavolt","types":["Bug","Electric"]},{"name":"Vileplume","types":["Grass","Poison"]},{"name":"Virizion","types":["Grass","Fighting"]},{"name":"Vivillon","types":["Bug","Flying"]},{"name":"Volbeat","types":["Bug"]},{"name":"Volcanion","types":["Fire","Water"]},{"name":"Volcarona","types":["Bug","Fire"]},{"name":"Voltorb","types":["Electric"]},{"name":"Vullaby","types":["Dark","Flying"]},{"name":"Vulpix","types":["Fire"]},{"name":"Wailmer","types":["Water"]},{"name":"Wailord","types":["Water"]},{"name":"Walrein","types":["Ice","Water"]},{"name":"Wartortle","types":["Water"]},{"name":"Watchog","types":["Normal"]},{"name":"Wattrel","types":["Electric","Flying"]},{"name":"Weavile","types":["Dark","Ice"]},{"name":"Weedle","types":["Bug","Poison"]},{"name":"Weepinbell","types":["Grass","Poison"]},{"name":"Weezing","types":["Poison"]},{"name":"Whimsicott","types":["Grass","Fairy"]},{"name":"Whirlipede","types":["Bug","Poison"]},{"name":"Whiscash","types":["Water","Ground"]},{"name":"Whismur","types":["Normal"]},{"name":"Wigglytuff","types":["Normal","Fairy"]},{"name":"Wiglett","types":["Water"]},{"name":"Wimpod","types":["Bug","Water"]},{"name":"Wingull","types":["Water","Flying"]},{"name":"Wobbuffet","types":["Psychic"]},{"name":"Woobat","types":["Psychic","Flying"]},{"name":"Wooloo","types":["Normal"]},{"name":"Wooper","types":["Water","Ground"]},{"name":"Wugtrio","types":["Water"]},{"name":"Wurmple","types":["Bug"]},{"name":"Wynaut","types":["Psychic"]},{"name":"Wyrdeer","types":["Normal","Psychic"]},{"name":"Xatu","types":["Psychic","Flying"]},{"name":"Xerneas","types":["Fairy"]},{"name":"Xurkitree","types":["Electric"]},{"name":"Yamask","types":["Ghost"]},{"name":"Yamper","types":["Electric"]},{"name":"Yanma","types":["Bug","Flying"]},{"name":"Yanmega","types":["Bug","Flying"]},{"name":"Yungoos","types":["Normal"]},{"name":"Yveltal","types":["Dark","Flying"]},{"name":"Zacian","types":["Fairy"]},{"name":"Zamazenta","types":["Fighting"]},{"name":"Zangoose","types":["Normal"]},{"name":"Zapdos","types":["Electric","Flying"]},{"name":"Zarude","types":["Dark","Grass"]},{"name":"Zebstrika","types":["Electric"]},{"name":"Zekrom","types":["Dragon","Electric"]},{"name":"Zeraora","types":["Electric"]},{"name":"Zigzagoon","types":["Normal"]},{"name":"Zoroark","types":["Dark"]},{"name":"Zorua","types":["Dark"]},{"name":"Zubat","types":["Poison","Flying"]},{"name":"Zweilous","types":["Dark","Dragon"]}]
+;
+
+// attacker -> { defender: multiplier }, only non-1x listed
+const CHART = {
+  Normal:{Rock:.5,Ghost:0,Steel:.5},
+  Fire:{Fire:.5,Water:.5,Grass:2,Ice:2,Bug:2,Rock:.5,Dragon:.5,Steel:2},
+  Water:{Fire:2,Water:.5,Grass:.5,Ground:2,Rock:2,Dragon:.5},
+  Electric:{Water:2,Electric:.5,Grass:.5,Ground:0,Flying:2,Dragon:.5},
+  Grass:{Fire:.5,Water:2,Grass:.5,Poison:.5,Ground:2,Flying:.5,Bug:.5,Rock:2,Dragon:.5,Steel:.5},
+  Ice:{Fire:.5,Water:.5,Grass:2,Ice:.5,Ground:2,Flying:2,Dragon:2,Steel:.5},
+  Fighting:{Normal:2,Ice:2,Poison:.5,Flying:.5,Psychic:.5,Bug:.5,Rock:2,Ghost:0,Dark:2,Steel:2,Fairy:.5},
+  Poison:{Grass:2,Poison:.5,Ground:.5,Rock:.5,Ghost:.5,Steel:0,Fairy:2},
+  Ground:{Fire:2,Electric:2,Grass:.5,Poison:2,Flying:0,Bug:.5,Rock:2,Steel:2},
+  Flying:{Electric:.5,Grass:2,Fighting:2,Bug:2,Rock:.5,Steel:.5},
+  Psychic:{Fighting:2,Poison:2,Psychic:.5,Dark:0,Steel:.5},
+  Bug:{Fire:.5,Grass:2,Fighting:.5,Poison:.5,Flying:.5,Psychic:2,Ghost:.5,Dark:2,Steel:.5,Fairy:.5},
+  Rock:{Fire:2,Ice:2,Fighting:.5,Ground:.5,Flying:2,Bug:2,Steel:.5},
+  Ghost:{Normal:0,Psychic:2,Ghost:2,Dark:.5},
+  Dragon:{Dragon:2,Steel:.5,Fairy:0},
+  Dark:{Fighting:.5,Psychic:2,Ghost:2,Dark:.5,Fairy:.5},
+  Steel:{Fire:.5,Water:.5,Electric:.5,Ice:2,Rock:2,Steel:.5,Fairy:2},
+  Fairy:{Fire:.5,Fighting:2,Poison:.5,Dragon:2,Dark:2,Steel:.5}
+};
+
+function multFor(attacker, defenders){
+  return defenders.reduce((acc,d)=> acc * (CHART[attacker][d] ?? 1), 1);
+}
+
+let selected = ["Normal"];
+let activePokemon = null; // name string, or null when manually built
+
+// ---------- search / autocomplete ----------
+const searchInput = document.getElementById("pokeSearch");
+const suggBox = document.getElementById("suggestions");
+const clearBtn = document.getElementById("clearBtn");
+let hiIndex = -1;
+let currentMatches = [];
+
+function closeSuggestions(){
+  suggBox.classList.remove("open");
+  suggBox.innerHTML="";
+  hiIndex=-1;
+  currentMatches=[];
+}
+
+function renderSuggestions(matches){
+  currentMatches = matches;
+  hiIndex = -1;
+  suggBox.innerHTML="";
+  if(matches.length===0){
+    suggBox.innerHTML = '<div class="no-match">No Pokémon starts with that.</div>';
+    suggBox.classList.add("open");
+    return;
+  }
+  matches.slice(0,8).forEach((p,i)=>{
+    const row = document.createElement("div");
+    row.className="suggestion";
+    row.dataset.idx=i;
+    const nameSpan = document.createElement("span");
+    nameSpan.textContent = p.name;
+    row.appendChild(nameSpan);
+    const typesWrap = document.createElement("span");
+    typesWrap.className="stypes";
+    p.types.forEach(t=>{
+      const b=document.createElement("span");
+      b.className="stype";
+      b.style.background = COLORS[t] || "#888";
+      b.textContent = t.slice(0,3).toUpperCase();
+      typesWrap.appendChild(b);
+    });
+    row.appendChild(typesWrap);
+    row.addEventListener("click", ()=> choosePokemon(p));
+    suggBox.appendChild(row);
+  });
+  suggBox.classList.add("open");
+}
+
+function choosePokemon(p){
+  activePokemon = p.name;
+  selected = p.types.slice();
+  searchInput.value = p.name;
+  closeSuggestions();
+  clearBtn.style.display = "block";
+  render();
+}
+
+searchInput.addEventListener("input", ()=>{
+  const q = searchInput.value.trim().toLowerCase();
+  if(q.length===0){ closeSuggestions(); return; }
+  const matches = POKEMON.filter(p=>p.name.toLowerCase().startsWith(q));
+  renderSuggestions(matches);
+});
+
+searchInput.addEventListener("keydown",(e)=>{
+  const rows = suggBox.querySelectorAll(".suggestion");
+  if(e.key==="ArrowDown"){
+    e.preventDefault();
+    if(rows.length===0) return;
+    hiIndex = (hiIndex+1) % rows.length;
+    rows.forEach(r=>r.classList.remove("hi"));
+    rows[hiIndex].classList.add("hi");
+    rows[hiIndex].scrollIntoView({block:"nearest"});
+  } else if(e.key==="ArrowUp"){
+    e.preventDefault();
+    if(rows.length===0) return;
+    hiIndex = (hiIndex-1+rows.length) % rows.length;
+    rows.forEach(r=>r.classList.remove("hi"));
+    rows[hiIndex].classList.add("hi");
+    rows[hiIndex].scrollIntoView({block:"nearest"});
+  } else if(e.key==="Enter"){
+    e.preventDefault();
+    if(hiIndex>=0 && currentMatches[hiIndex]) choosePokemon(currentMatches[hiIndex]);
+    else if(currentMatches.length>0) choosePokemon(currentMatches[0]);
+  } else if(e.key==="Escape"){
+    closeSuggestions();
+  }
+});
+
+document.addEventListener("click",(e)=>{
+  if(!e.target.closest(".search-wrap")) closeSuggestions();
+});
+
+clearBtn.addEventListener("click", ()=>{
+  activePokemon = null;
+  searchInput.value = "";
+  clearBtn.style.display = "none";
+  render();
+});
+
+function bandColor(m){
+  if(m===0) return "var(--immune)";
+  if(m>=4) return "var(--weak4)";
+  if(m>=2) return "var(--weak2)";
+  if(m<=0.26) return "var(--resist4)";
+  if(m<=0.51) return "var(--resist2)";
+  return "var(--neutral)";
+}
+function multLabel(m){
+  if(m===0) return "0×";
+  if(m===0.25) return "¼×";
+  if(m===0.5) return "½×";
+  if(m===1) return null;
+  if(m===2) return "2×";
+  if(m===4) return "4×";
+  return m+"×";
+}
+
+const picker = document.getElementById("picker");
+TYPES.forEach(t=>{
+  const chip = document.createElement("button");
+  chip.className="chip";
+  chip.textContent=t;
+  chip.style.color = COLORS[t];
+  chip.dataset.type=t;
+  chip.addEventListener("click",()=>{
+    activePokemon = null;
+    searchInput.value = "";
+    clearBtn.style.display = "none";
+    if(selected.includes(t)){
+      selected = selected.filter(x=>x!==t);
+      if(selected.length===0) selected=["Normal"];
+    } else {
+      if(selected.length>=2) selected.shift();
+      selected.push(t);
+    }
+    render();
+  });
+  picker.appendChild(chip);
+});
+
+const svg = document.getElementById("wheel");
+const CX=280, CY=280, R=225, NODE_R=27;
+
+function render(){
+  // chip states
+  document.querySelectorAll(".chip").forEach(c=>{
+    c.classList.toggle("active", selected.includes(c.dataset.type));
+  });
+  document.getElementById("selNote").textContent = selected.join(" / ");
+  if(activePokemon){
+    document.getElementById("coreLabel").innerHTML = activePokemon + '<br><span style="font-size:.62em;color:var(--muted);font-weight:600;">' + selected.join(" · ") + '</span>';
+    document.getElementById("answerHead").innerHTML = activePokemon + ' <span style="color:var(--muted);font-weight:600;font-size:.65em;">(' + selected.join(" / ") + ')</span>';
+  } else {
+    document.getElementById("coreLabel").textContent = selected.join(" · ");
+    document.getElementById("answerHead").textContent = selected.join(" / ");
+  }
+
+  svg.innerHTML="";
+  const weakOut=[], resistOut=[];
+
+  TYPES.forEach((atk,i)=>{
+    const angle = (i/TYTPES_LEN()) * 2*Math.PI - Math.PI/2;
+    const x = CX + R*Math.cos(angle);
+    const y = CY + R*Math.sin(angle);
+    const m = multFor(atk, selected);
+
+    const g = document.createElementNS("http://www.w3.org/2000/svg","g");
+    g.setAttribute("class","node");
+
+    // connecting line, weighted/opacity by severity
+    if(m!==1){
+      const line = document.createElementNS("http://www.w3.org/2000/svg","line");
+      line.setAttribute("x1",CX); line.setAttribute("y1",CY);
+      line.setAttribute("x2",x); line.setAttribute("y2",y);
+      line.setAttribute("stroke", getComputedColor(bandColor(m)));
+      line.setAttribute("stroke-width", m>=2?2.4:(m===0?1.4:1.6));
+      line.setAttribute("stroke-dasharray", m===0? "3,4":"none");
+      line.setAttribute("opacity", m>=2?0.85:(m===0?0.5:0.55));
+      svg.appendChild(line);
+    }
+
+    const circle = document.createElementNS("http://www.w3.org/2000/svg","circle");
+    circle.setAttribute("cx",x); circle.setAttribute("cy",y); circle.setAttribute("r",NODE_R);
+    circle.setAttribute("fill", COLORS[atk]);
+    circle.setAttribute("class","badge");
+    circle.setAttribute("stroke-width", m!==1 ? 2.5 : 1);
+    circle.setAttribute("stroke", m!==1 ? getComputedColor(bandColor(m)) : "rgba(0,0,0,.35)");
+    g.appendChild(circle);
+
+    const text = document.createElementNS("http://www.w3.org/2000/svg","text");
+    text.setAttribute("x",x); text.setAttribute("y",y-2);
+    text.textContent = atk.slice(0,4).toUpperCase();
+    g.appendChild(text);
+
+    const ml = multLabel(m);
+    if(ml){
+      const mt = document.createElementNS("http://www.w3.org/2000/svg","text");
+      mt.setAttribute("class","mult");
+      mt.setAttribute("x",x); mt.setAttribute("y",y+11);
+      mt.setAttribute("fill","#07070d");
+      mt.textContent = ml;
+      g.appendChild(mt);
+    }
+
+    svg.appendChild(g);
+
+    if(m>1) weakOut.push([atk,m]);
+    if(m<1) resistOut.push([atk,m]);
+  });
+
+  weakOut.sort((a,b)=>b[1]-a[1]);
+  resistOut.sort((a,b)=>a[1]-b[1]);
+
+  const weakList = document.getElementById("weakList");
+  const resistList = document.getElementById("resistList");
+  weakList.innerHTML=""; resistList.innerHTML="";
+
+  if(weakOut.length===0) weakList.innerHTML = '<span class="empty">No weaknesses — nothing hits for extra damage.</span>';
+  weakOut.forEach(([t,m])=>{
+    const s=document.createElement("span");
+    s.className="tag"; s.style.background=COLORS[t];
+    s.textContent = `${t} ${multLabel(m)}`;
+    weakList.appendChild(s);
+  });
+
+  if(resistOut.length===0) resistList.innerHTML = '<span class="empty">No resistances from this combo.</span>';
+  resistOut.forEach(([t,m])=>{
+    const s=document.createElement("span");
+    s.className="tag"; s.style.background=COLORS[t];
+    s.textContent = `${t} ${multLabel(m)}`;
+    resistList.appendChild(s);
+  });
+}
+
+function TYTPES_LEN(){ return TYPES.length; }
+
+function getComputedColor(cssVarExpr){
+  // cssVarExpr like "var(--weak4)" -> resolve against :root
+  const name = cssVarExpr.replace("var(","").replace(")","");
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+render();
+</script>
+</body>
+</html>

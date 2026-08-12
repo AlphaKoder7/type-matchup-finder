@@ -1,0 +1,16 @@
+.claude/
+
+# Nativefier/Electron build output (regenerate with the steps in README.md)
+Type Matchup Finder-win32-x64/
+Type Matchup Finder-darwin-x64/
+Type Matchup Finder-darwin-arm64/
+Type Matchup Finder-linux-x64/
+
+# Node
+node_modules/
+npm-debug.log
+*.log
+
+# OS junk files
+.DS_Store
+Thumbs.db
